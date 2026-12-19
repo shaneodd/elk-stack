@@ -1,14 +1,15 @@
 # docker-compose.yml
-
+# ELK stack pinned to one version everywhere (9.5.8) - mixing majors breaks the stack.
+# Sized for a 5 GiB host: ES 1g + Logstash 512m heaps, Kibana ~700m.
 
 services:
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.2
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.8
     container_name: es01
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
-      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
     ulimits:
       memlock:
         soft: -1
@@ -17,28 +18,37 @@ services:
       - esdata:/usr/share/elasticsearch/data
     ports:
       - "9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
     networks:
       - elk
 
   logstash:
-    image: docker.elastic.co/logstash/logstash:8.13.2
+    image: docker.elastic.co/logstash/logstash:9.5.8
     container_name: logstash01
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
     volumes:
       - ./logstash/pipeline/:/usr/share/logstash/pipeline/
+      - ./logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
     environment:
-      - LS_JAVA_OPTS=-Xms256m -Xmx256m
+      - LS_JAVA_OPTS=-Xms512m -Xmx512m
     ports:
       - "5044:5044"
     networks:
       - elk
 
   kibana:
-    image: docker.elastic.co/kibana/kibana:8.13.2
+    image: docker.elastic.co/kibana/kibana:9.5.8
     container_name: kibana01
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
     ports:

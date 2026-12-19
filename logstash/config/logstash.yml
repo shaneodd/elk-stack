@@ -1,0 +1,5 @@
+path.data: /usr/share/logstash/data
+path.logs: /usr/share/logstash/logs
+
+# Monitoring off - single-node dev stack, nothing to report to
+xpack.monitoring.enabled: false
