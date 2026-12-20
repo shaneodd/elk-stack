@@ -10,10 +10,11 @@ services:
       - discovery.type=single-node
       - xpack.security.enabled=false
       - ES_JAVA_OPTS=-Xms1g -Xmx1g
-    ulimits:
-      memlock:
-        soft: -1
-        hard: -1
+    # NOTE: no memlock ulimits here - Docker's systemd default (8 MiB hard cap)
+    # makes "memlock: -1" fail with EPERM, and memory_lock is off anyway
+    # (bootstrap.memory_lock defaults to false). To enable locking in production:
+    # set DefaultLimitMEMLOCK=infinity for the docker service and add
+    # bootstrap.memory_lock=true + memlock ulimits back.
     volumes:
       - esdata:/usr/share/elasticsearch/data
     ports:
