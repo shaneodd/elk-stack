@@ -1,13 +1,17 @@
-# Host-side Filebeat config (installed via apt from Elastic's 9.x repo, NOT part of compose).
-# Runs on the ELK host itself, shipping to the Logstash container's published port.
-# Deploy target: /etc/filebeat/filebeat.yml
+# Filebeat runs as a container in docker-compose.yml (mounted here read-only).
+# It ships the HOST's /var/log (mounted at the same path inside the container)
+# to the Logstash service over the compose network.
+#
+# NOTE: the docker.sock mount (see docker-compose.yml) powers add_docker_metadata
+# but grants this container root-equivalent access to the host. Acceptable for a
+# trusted dev box; revisit before production.
 
 ############################# Filebeat ########################################
 
 # ---------------------------- Inputs -----------------------------------------
 filebeat.inputs:
   - type: filestream
-    id: self-host-logs         # filestream requires a unique id per input
+    id: self-host-logs         # unique per input AND per host; do not clone between hosts
     enabled: true
     paths:
       - /var/log/*.log
@@ -20,12 +24,14 @@ processors:
 
 # --------------------------- Output ------------------------------------------
 output.logstash:
-  hosts: ["localhost:5044"]
+  hosts: ["logstash:5044"]     # compose service DNS, not localhost
 
 # --------------------------- Setup -------------------------------------------
+# Templates/dashboards are loaded ONCE by hand (see README), not at every boot:
+# startup-time setup races Kibana and fails flakily.
+setup.dashboards.enabled: false
 setup.kibana:
-  host: "localhost:5601"
-setup.dashboards.enabled: true
+  host: "http://kibana:5601"
 
 # --------------------------- Logging -----------------------------------------
 logging.level: info

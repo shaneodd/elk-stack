@@ -56,8 +56,26 @@ services:
     networks:
       - elk
 
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:9.5.8
+    container_name: filebeat01
+    user: root                              # needs to read /var/log and the Docker socket
+    depends_on:
+      logstash:
+        condition: service_started
+    volumes:
+      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/log:/var/log:ro                          # host logs to ship
+      - /var/run/docker.sock:/var/run/docker.sock:ro  # powers add_docker_metadata
+      - filebeat-data:/usr/share/filebeat/data        # read offsets survive restarts
+    networks:
+      - elk
+    command: ["filebeat", "-e", "--strict.perms=false"]
+
 volumes:
   esdata:
+    driver: local
+  filebeat-data:
     driver: local
 
 networks:
