@@ -6,6 +6,7 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.8
     container_name: es01
+    restart: unless-stopped
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false
@@ -31,6 +32,7 @@ services:
   logstash:
     image: docker.elastic.co/logstash/logstash:9.5.8
     container_name: logstash01
+    restart: unless-stopped
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -47,6 +49,7 @@ services:
   kibana:
     image: docker.elastic.co/kibana/kibana:9.5.8
     container_name: kibana01
+    restart: unless-stopped
     depends_on:
       elasticsearch:
         condition: service_healthy
@@ -60,6 +63,7 @@ services:
   filebeat:
     image: docker.elastic.co/beats/filebeat:9.5.8
     container_name: filebeat01
+    restart: unless-stopped
     user: root                              # needs to read /var/log and the Docker socket
     depends_on:
       logstash:
