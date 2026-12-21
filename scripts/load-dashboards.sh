@@ -40,8 +40,9 @@ with open(out_path, "w") as out:
                     if not isinstance(v, str):
                         ksm[k] = json.dumps(v)
             for k, v in list(a.items()):
-                # legacy saved objects store their payloads as JSON *strings*
-                if k.endswith("JSON") and not isinstance(v, str):
+                # legacy saved objects store their payloads as JSON *strings*;
+                # note visState is the one that does NOT end in "JSON"
+                if (k.endswith("JSON") or k == "visState") and not isinstance(v, str):
                     a[k] = json.dumps(v)
             out.write(json.dumps(o, separators=(",", ":")) + "\n")
             n += 1
