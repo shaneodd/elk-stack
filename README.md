@@ -132,7 +132,8 @@ ssh <user>@<elk-host> 'cd ~/Desktop/elk-stack && docker compose up -d'
 ## Troubleshooting
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| `docker: permission denied` on the socket; `filebeat01` restart loop | Rootless Docker, or your user not in the `docker` group | [docs/host-setup.md](docs/host-setup.md) (rootful mode, `usermod -aG docker` + **new login**) |
+| `filebeat01` in a restart loop; no host logs arrive | Rootless Docker — its daemon can't read the host's `/var/log` | Switch to rootful mode: [docs/host-setup.md](docs/host-setup.md) |
+| `docker: permission denied` on the socket | Your user is not in the `docker` group | `sudo usermod -aG docker $USER`, then **log out and back in** |
 | `filebeat setup --dashboards` → `fail to parse kibana version ()` | Kibana 8/9 redacts `/api/status` when security is off | Use `./scripts/load-dashboards.sh` |
 | Dashboard panels: `can't access property "type", c is null` | Imported `visState` not stringified | Re-run `./scripts/load-dashboards.sh` (it fixes `visState`) |
 | Kibana returns 503 for the first 1–2 min after start | Waiting on Elasticsearch + saved-object migrations | Wait; poll `curl -s -o /dev/null -w '%{http_code}\n' http://<elk-host>:5601` until `200` |
