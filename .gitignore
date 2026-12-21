@@ -1,0 +1,2 @@
+# Host-specific values (e.g. KIBANA_PUBLIC_BASE_URL) — see docs/host-setup.md
+.env
