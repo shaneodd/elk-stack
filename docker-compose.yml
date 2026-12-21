@@ -55,6 +55,10 @@ services:
         condition: service_healthy
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      # Full browser-facing URL; silences the Kibana warning and makes
+      # generated links (reports, embeds, SAML/OIDC redirects) correct.
+      # Real value lives in .env (gitignored); falls back for local dev.
+      - SERVER_PUBLICBASEURL=${KIBANA_PUBLIC_BASE_URL:-http://localhost:5601}
     ports:
       - "5601:5601"
     networks:
