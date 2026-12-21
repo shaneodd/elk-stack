@@ -33,18 +33,23 @@ docker compose up -d
 ```
 
 ## One-time setup: index template + dashboards
-The Filebeat config disables startup-time setup (it races Kibana on boot and fails flakily). Load the template and sample dashboards once, after the stack is healthy:
+The Filebeat config disables startup-time setup (it races Kibana on boot and fails flakily). Load the template and sample dashboards once, after the stack is healthy.
+
+**1. Index template** (needs a direct Elasticsearch output, hence the `-E` overrides — Filebeat normally talks to ES only through Logstash. `--strict.perms=false` is required because the bind-mounted `filebeat.yml` is owned by your host user, not root):
 
 ```bash
-docker compose exec filebeat filebeat setup \
-  --index-management --dashboards \
+docker compose exec filebeat filebeat setup --strict.perms=false \
+  --index-management \
   -Eoutput.elasticsearch.enabled=true \
   -Eoutput.elasticsearch.hosts='["http://elasticsearch:9200"]' \
-  -Eoutput.logstash.enabled=false \
-  -Esetup.kibana.host='http://kibana:5601'
+  -Eoutput.logstash.enabled=false
 ```
 
-(`--index-management` needs a direct Elasticsearch output, hence the `-E` overrides — Filebeat normally talks to ES only through Logstash.)
+**2. Dashboards** — do *not* use `filebeat setup --dashboards` against this stack: with `xpack.security` disabled, Kibana 8/9 redacts `/api/status` (no version field) and beats abort with `fail to parse kibana version ()`. Instead import the objects shipped in the Filebeat image through Kibana's saved-objects API:
+
+```bash
+./scripts/load-dashboards.sh
+```
 
 ## Verifying Everything Is Running
 ```bash
