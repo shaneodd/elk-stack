@@ -1,2 +1,4 @@
-# Host-specific values (e.g. KIBANA_PUBLIC_BASE_URL) — see docs/host-setup.md
+# Host-specific values (e.g. KIBANA_ENCRYPTION_KEY, KIBANA_PUBLIC_BASE_URL) — see docs/host-setup.md
 .env
+
+__pycache__/

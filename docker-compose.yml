@@ -39,10 +39,16 @@ services:
     volumes:
       - ./logstash/pipeline/:/usr/share/logstash/pipeline/
       - ./logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./logstash/config/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
     environment:
       - LS_JAVA_OPTS=-Xms512m -Xmx512m
+      # Multi-pipeline mode: Logstash 9.x auto-loads the pipeline registry at
+      # config/pipelines.yml when that file exists next to logstash.yml
+      # (env2yaml is gone from the image, so env vars like PIPELINES_PATH do
+      # nothing - the mount above is what enables it)
     ports:
       - "5044:5044"
+      - "9601:9601"    # inventory feed endpoint (LAN agents + netdisco), no auth (dev LAN)
     networks:
       - elk
 
@@ -59,6 +65,15 @@ services:
       # generated links (reports, embeds, SAML/OIDC redirects) correct.
       # Real value lives in .env (gitignored); falls back for local dev.
       - SERVER_PUBLICBASEURL=${KIBANA_PUBLIC_BASE_URL:-http://localhost:5601}
+      # REQUIRED for alerting: without an encryption key Kibana generates a
+      # random one per boot and every /api/alerting/rule write returns 500.
+      # Alert rules and connector credentials are encrypted with it, so the
+      # value must be stable across restarts. Create .env once (gitignored):
+      #   head -c 32 /dev/urandom | base64 | tr -dc a-zA-Z0-9 | head -c 44
+      # then store it as KIBANA_ENCRYPTION_KEY=<value> (see docs/host-setup.md).
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?set a stable 44-char KIBANA_ENCRYPTION_KEY in .env - alerting needs it}
+      - XPACK_SECURITY_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?set a stable 44-char KIBANA_ENCRYPTION_KEY in .env - alerting needs it}
+      - XPACK_REPORTING_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?set a stable 44-char KIBANA_ENCRYPTION_KEY in .env - alerting needs it}
     ports:
       - "5601:5601"
     networks:
@@ -80,6 +95,29 @@ services:
     networks:
       - elk
     command: ["filebeat", "-e", "--strict.perms=false"]
+
+  # Periodic network discovery: ARP/nmap sweep of the LAN, devices POSTed to the
+  # Logstash inventory endpoint (9601) and merged into the asset-inventory index.
+  # network_mode: host is REQUIRED — bridge NAT hides L2, so an ARP sweep from a
+  # bridge network sees nothing of the LAN and collects no peer MACs. NET_RAW/
+  # NET_ADMIN power arp-scan/nmap raw sockets. See docs/inventory.md.
+  netdisco:
+    build: ./netdisco
+    container_name: netdisco01
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    depends_on:
+      logstash:
+        condition: service_started
+    environment:
+      - NETDISCO_SUBNETS=${NETDISCO_SUBNETS:-}          # space-separated CIDRs; empty = auto from host routes
+      - NETDISCO_INTERVAL=${NETDISCO_INTERVAL:-900}     # seconds between scan cycles
+      - NETDISCO_DEEP=${NETDISCO_DEEP:-false}           # true = run nmap -sV once per NETDISCO_DEEP_HOURS
+      - NETDISCO_DEEP_HOURS=${NETDISCO_DEEP_HOURS:-24}
+      - NETDISCO_INGEST_URL=${NETDISCO_INGEST_URL:-http://127.0.0.1:9601/}
 
 volumes:
   esdata:

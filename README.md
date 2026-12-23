@@ -4,12 +4,14 @@ A minimal, fully containerized **ELK** stack (Elasticsearch, Logstash, Kibana) p
 
 Filebeat ships the host's `/var/log/*.log` files (the host filesystem is mounted read-only into the container). Any other machine on the network can also ship logs by pointing its own Filebeat/Beats agent at port `5044`.
 
+On top of the log pipeline, a **network inventory** keeps one live document per LAN device (scans + update status from a lightweight agent) in the `asset-inventory` index, with a Kibana dashboard and alert rules. Docs: [docs/inventory.md](docs/inventory.md).
+
 Docs: [docs/host-setup.md](docs/host-setup.md) — preparing the Docker host (rootful Docker, groups, heap sizing, `.env`). [docs/decisions.md](docs/decisions.md) — why the stack is built this way (version pinning, rootless rejection, security-off tradeoffs, dashboards import, index naming).
 
 ## Prerequisites
 - Docker Engine installed ([install guide](https://docs.docker.com/engine/install/)) in **rootful** mode — rootless Docker cannot read the host's `/var/log`. Symptom check and fix: [docs/host-setup.md](docs/host-setup.md).
 - Docker Compose plugin (`docker compose`) – comes with recent Docker versions. Verify with `docker compose version`.
-- Ports **9200**, **5044** and **5601** must be reachable from the machines that will send logs and from your browser for Kibana.
+- Ports **9200**, **5044**, **5601** and **9601** must be reachable from the machines that will send logs/inventory data and from your browser for Kibana.
 - ~3 GB free RAM: Elasticsearch 1 GiB heap + Logstash 512 MiB heap + Kibana.
 
 ## Services
@@ -19,24 +21,29 @@ Docs: [docs/host-setup.md](docs/host-setup.md) — preparing the Docker host (ro
 | Logstash      | `docker.elastic.co/logstash/logstash:9.5.8`                        | 5044 (Beats input) |
 | Kibana        | `docker.elastic.co/kibana/kibana:9.5.8`                            | 5601 (Web UI) |
 | Filebeat      | `docker.elastic.co/beats/filebeat:9.5.8`                           | — (outbound only) |
+| Netdisco      | local build (`netdisco/`) — Alpine + nmap/arp-scan/dig loop          | — (outbound to 9601; scans the LAN) |
 
-**All four images are pinned to the same version.** Elastic requires every product in the stack to run the same version — never bump one without the others, and never use `latest`.
+**All four Elastic images are pinned to the same version.** Elastic requires every product in the stack to run the same version — never bump one without the others, and never use `latest`.
 
 ## How It Works
 - **Filebeat** (container) reads the host's `/var/log/*.log` (mounted read-only) and ships events to **Logstash** over the compose network (`logstash:5044`).
-- **Logstash** applies the pipeline in `logstash/pipeline/logstash.conf` and writes to Elasticsearch as `filebeat-YYYY.MM.dd` indices.
+- **Logstash** runs two pipelines (`logstash/config/pipelines.yml`): `logstash/pipeline/filebeat.conf` writes logs to Elasticsearch as `filebeat-YYYY.MM.dd`; `logstash/pipeline/inventory.conf` accepts JSON on port 9601 and merge-upserts each device into `asset-inventory`.
+- **Netdisco** scans the LAN on a loop (arp-scan + nmap + reverse DNS; optional deep scan) and posts device records to port 9601. Linux hosts can run the `agents/update-checker` agent to add pending-package data.
 - **Kibana** connects to Elasticsearch and provides a UI on `http://<elk-host>:5601`.
 - Logstash and Kibana wait for Elasticsearch to report green/yellow health (healthcheck) before starting; Filebeat waits for Logstash.
 
 ## Quickstart
 ```bash
 cd /path/to/elk-stack          # directory containing docker-compose.yml
+# One-time: .env (gitignored). The encryption key must be stable across
+# restarts - create once, never regenerate (alert rules are encrypted with it).
+[ -f .env ] || echo "KIBANA_ENCRYPTION_KEY=$(head -c 32 /dev/urandom | base64 | tr -dc a-zA-Z0-9 | head -c 44)" > .env
 # Optional: pin the browser-facing Kibana URL (default: http://localhost:5601)
-echo 'KIBANA_PUBLIC_BASE_URL=http://<elk-host>:5601' > .env
+grep -q KIBANA_PUBLIC_BASE_URL .env || echo 'KIBANA_PUBLIC_BASE_URL=http://<elk-host>:5601' >> .env
 docker compose up -d
 ```
 
-`.env` is gitignored — host-specific values never enter git. See [docs/host-setup.md](docs/host-setup.md).
+`.env` is gitignored — host-specific values never enter git. For the inventory scanner you can also pin subnets (`NETDISCO_SUBNETS=192.0.2.0/24 198.51.100.0/24` — use your real CIDRs) or enable the daily deep scan (`NETDISCO_DEEP=true`); sensible defaults otherwise. See [docs/host-setup.md](docs/host-setup.md).
 
 Then run the one-time index template + dashboards load below, and verify with the end-to-end marker recipe.
 
@@ -56,9 +63,9 @@ ssh <user>@<elk-host> 'cd ~/Desktop/elk-stack && docker compose up -d'
 
 `updateInstead` makes a fast-forward push update the server's working tree automatically (it refuses if the server tree is dirty — commit or revert there first, server edits always go through git). It does not accept non-fast-forward pushes: to force-push a rewritten history, flip the server to `ignore`, push, `git reset --hard` on the server, then restore `updateInstead`.
 
-After the first deploy, create `.env` on the host with the real `KIBANA_PUBLIC_BASE_URL` and `docker compose up -d` to apply it.
+After the first deploy, create `.env` on the host (once) with `KIBANA_ENCRYPTION_KEY` and the real `KIBANA_PUBLIC_BASE_URL` — see docs/host-setup.md — and `docker compose up -d` to apply it.
 
-## One-time setup: index template + dashboards
+## One-time setup: templates, dashboards, inventory
 The Filebeat config disables startup-time setup (it races Kibana on boot and fails flakily). Load the template and sample dashboards once, after the stack is healthy.
 
 **1. Index template** (needs a direct Elasticsearch output, hence the `-E` overrides — Filebeat normally talks to ES only through Logstash. `--strict.perms=false` is required because the bind-mounted `filebeat.yml` is owned by your host user, not root):
@@ -79,15 +86,25 @@ docker compose exec filebeat filebeat setup --strict.perms=false \
 
 The script also stringifies `visState` — the one legacy payload field Kibana demands as a JSON *string*; without it every dashboard panel renders `can't access property "type", c is null`.
 
+**3. Network inventory** — index template, data view, the *Network Inventory* dashboard, alert rules, default index:
+
+```bash
+./scripts/load-inventory.sh
+```
+
+Idempotent, safe to re-run. Details: [docs/inventory.md](docs/inventory.md).
+
 ## Verifying Everything Is Running
 ```bash
-docker ps   # expect es01, logstash01, kibana01, filebeat01 up
+docker ps   # expect es01, logstash01, kibana01, filebeat01, netdisco01 up
 ```
 
 - **http://<elk-host>:5601** – Kibana UI.
 - `curl http://<elk-host>:9200` – cluster info JSON.
 - `nc -zv <elk-host> 5044` – Logstash Beats input open.
+- `nc -zv <elk-host> 9601` – Logstash inventory feed open.
 - Data flowing: `curl 'http://<elk-host>:9200/_cat/indices/filebeat-*?v'` after a minute or two.
+- Inventory filling: `docker compose logs --tail 20 netdisco`, then `curl -s 'http://<elk-host>:9200/asset-inventory/_count?pretty'`.
 
 Indices on a single-node cluster report **yellow** (one unassigned replica) — that is normal, not a fault.
 
@@ -138,6 +155,8 @@ ssh <user>@<elk-host> 'cd ~/Desktop/elk-stack && docker compose up -d'
 | Dashboard panels: `can't access property "type", c is null` | Imported `visState` not stringified | Re-run `./scripts/load-dashboards.sh` (it fixes `visState`) |
 | Kibana returns 503 for the first 1–2 min after start | Waiting on Elasticsearch + saved-object migrations | Wait; poll `curl -s -o /dev/null -w '%{http_code}\n' http://<elk-host>:5601` until `200` |
 | Any filebeat CLI command fails on config ownership | Bind-mounted `filebeat.yml` owned by host uid | Add `--strict.perms=false` (already in the compose `command:`) |
+| `load-inventory.sh` step 4: rule API returns 500 | No stable `xpack.encryptedSavedObjects.encryptionKey` — Kibana generates a random key per boot | Set `KIBANA_ENCRYPTION_KEY` in `.env` and `docker compose up -d kibana` ([docs/host-setup.md](docs/host-setup.md)) |
+| Inventory docs land as separate docs (no merge) or :9601 refuses | `inventory` pipeline not loaded — 9.x ignores `PIPELINES_PATH` (env2yaml removed), only `pipelines.path` in `logstash.yml` counts | `docker compose restart logstash`, then `curl -s 'localhost:9600/?filter_path=pipelines'` — expect `filebeat` + `inventory` |
 
 ## Shipping logs from another machine
 Install Filebeat there (any recent version) and point its output at this host:
@@ -149,7 +168,8 @@ Use a unique `id:` per filestream input on each host — ids are how Filebeat tr
 
 ## Caveats
 - **docker.sock**: the Filebeat container mounts `/var/run/docker.sock` read-only for `add_docker_metadata` (container name/image tags on events). That is root-equivalent access to the host — fine on a trusted dev box, revisit before production.
-- **Security is disabled** (`xpack.security.enabled=false`) for simplicity. In production, enable security, set passwords, and add credentials to `logstash/pipeline/logstash.conf`.
+- **Security is disabled** (`xpack.security.enabled=false`) for simplicity. In production, enable security, set passwords, and add credentials to `logstash/pipeline/filebeat.conf` and `inventory.conf`.
+- **Port 9601 is an unauthenticated JSON ingest** (inventory feeds) and **netdisco sends ARP sweeps onto the LAN** — both acceptable on a trusted LAN, both need review before anything less trusted.
 
 Rationale for both, plus every other tradeoff: [docs/decisions.md](docs/decisions.md).
 

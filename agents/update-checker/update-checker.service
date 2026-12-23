@@ -1,0 +1,24 @@
+[Unit]
+Description=Report pending OS updates to ELK asset-inventory
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Missing file is ignored by systemd; the script has a built-in default URL.
+EnvironmentFile=-/etc/default/update-checker
+ExecStart=/usr/local/bin/update-checker.sh
+# Low priority: this must never compete with the host's real work.
+Nice=19
+IOSchedulingClass=idle
+
+# Hardening: read-only view of the system, no network writes beyond the POST.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+# apt/dnf/pacman need to read their dbs and (apt) write lists under /var/lib/apt.
+ReadWritePaths=/var/lib/apt
+
+[Install]
+WantedBy=multi-user.target
