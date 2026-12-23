@@ -91,7 +91,7 @@ post() {  # $1 = NDJSON file, $2 = label
   lines=$(grep -c . "$file" || true)
   (( lines > 0 )) || { log "$2: nothing to send"; return 0; }
   if curl -fsS -m 30 --retry 2 --retry-delay 5 -X POST \
-       -H 'Content-Type: application/json' --data-binary "@$file" "$INGEST_URL" >/dev/null; then
+       -H 'Content-Type: text/plain' --data-binary "@$file" "$INGEST_URL" >/dev/null; then
     log "$2: POSTed $lines device(s)"
   else
     log "WARN $2: POST to $INGEST_URL failed; will retry next cycle"

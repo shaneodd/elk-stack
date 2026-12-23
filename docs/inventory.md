@@ -17,6 +17,13 @@ Updates are **reported and alarmed in Kibana only** — nothing is auto-applied.
                 Kibana data view + dashboard + rules
 ```
 
+Feed contract: POST NDJSON (one device per line) with
+**`Content-Type: text/plain`** and a top-level `"_id"` per device. Sending
+`application/json` makes the Logstash http input ignore the `json_lines`
+codec and swallow the whole body as one document — every line after the
+first is silently dropped. Feeds must not send `first_seen`/`last_seen`;
+the merge script owns them.
+
 ## Feeds
 
 ### netdisco (compose service, runs on the ELK host)
@@ -85,7 +92,7 @@ manual-review panel rather than guessed at.
 
 ```bash
 # feed endpoint reachable from the LAN
-curl -s http://<elk-host>:9601/ -d '{"_id":"ip:192.0.2.99","host":{"name":"smoke-test"}}'
+curl -s -H 'Content-Type: text/plain' http://<elk-host>:9601/ -d '{"_id":"ip:192.0.2.99","host":{"name":"smoke-test"}}'
 # doc merged?
 curl -s 'http://<elk-host>:9200/asset-inventory/_doc/ip:192.0.2.99?pretty'
 docker compose logs --tail 20 netdisco
@@ -102,6 +109,6 @@ Then remove the smoke-test doc:
   security-off posture; see `docs/decisions.md`). Do **not** expose it beyond
   the LAN.
 - Rules only fire while the Kibana task manager runs; with security disabled
-  the `.query` rule types still execute (verified during rollout). If a
+  the `.es-query` rule types still execute (verified during rollout). If a
   future Kibana build breaks that, the documented fallback is an ElastAlert 2
   container writing alert docs into the same index namespace.

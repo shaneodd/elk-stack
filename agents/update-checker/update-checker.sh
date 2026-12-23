@@ -106,7 +106,7 @@ EOF
 )
 
 if printf '%s\n' "$DOC" | curl -fsS -m 30 --retry 3 --retry-delay 10 -X POST \
-     -H 'Content-Type: application/json' --data-binary @- "$INGEST_URL" >/dev/null; then
+     -H 'Content-Type: text/plain' --data-binary @- "$INGEST_URL" >/dev/null; then
   echo "update-checker: posted $DOC_ID (count=$COUNT sec=$SECCOUNT)"
 else
   echo "update-checker: ERROR POST to $INGEST_URL failed" >&2
