@@ -94,6 +94,16 @@ The script also stringifies `visState` — the one legacy payload field Kibana d
 
 Idempotent, safe to re-run. Details: [docs/inventory.md](docs/inventory.md).
 
+## Dashboards
+What the two loader scripts put in Kibana (Dashboards app; both scripts are idempotent):
+
+| Dashboard(s) | Loaded by | What it shows |
+|--------------|-----------|---------------|
+| **Network Inventory** | `./scripts/load-inventory.sh` | The `asset-inventory` device fleet: counters (devices in window / needing updates / new in 24 h), tables of devices pending updates and devices seen without an update agent (row click drills into Discover), and a by-category donut. Alert *rules* (stale hosts, pending updates, new devices) are separate — they live under Kibana → Alerts, not on this dashboard. Details: [docs/inventory.md](docs/inventory.md). |
+| **[Filebeat System] Syslog dashboard ECS**, **SSH login attempts**, **Sudo commands**, **New users and groups** | `./scripts/load-dashboards.sh` | Host logs from the `filebeat-*` indices. This script imports the ~80 sample dashboards shipped in the Filebeat image, but only the `[Filebeat System]` ones have data here — this stack ships system logs only, so every other module's dashboard (Nginx, AWS, Netflow, …) stays empty unless you enable that module on a shipper. |
+
+Both scripts also create their data view (`filebeat-*`, `asset-inventory`) if missing.
+
 ## Verifying Everything Is Running
 ```bash
 docker ps   # expect es01, logstash01, kibana01, filebeat01, netdisco01 up
