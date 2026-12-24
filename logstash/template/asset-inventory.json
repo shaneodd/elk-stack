@@ -1,0 +1,78 @@
+{
+  "index_patterns": ["asset-inventory"],
+  "priority": 500,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "refresh_interval": "5s"
+    },
+    "mappings": {
+      "_meta": {
+        "description": "Current-state network inventory: one doc per device, merged by the Logstash inventory pipeline (see docs/inventory.md). first_seen/last_seen are stamped by the merge script."
+      },
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "first_seen": { "type": "date" },
+        "last_seen":  { "type": "date" },
+        "host": {
+          "properties": {
+            "id":       { "type": "keyword" },
+            "name":     { "type": "keyword" },
+            "hostname": { "type": "keyword" },
+            "mac":      { "type": "keyword" },
+            "ip":       { "type": "keyword" },
+            "os": {
+              "properties": {
+                "platform": { "type": "keyword" },
+                "family":   { "type": "keyword" },
+                "version":  { "type": "keyword" },
+                "kernel":   { "type": "keyword" }
+              }
+            }
+          }
+        },
+        "device": {
+          "properties": {
+            "category":     { "type": "keyword" },
+            "manufacturer": { "type": "keyword" },
+            "os":           { "type": "keyword" },
+            "firmware":     { "type": "keyword" }
+          }
+        },
+        "netdisco": {
+          "properties": {
+            "methods":    { "type": "keyword" },
+            "open_ports": { "type": "keyword" },
+            "last_scan":  { "type": "date" },
+            "deep_scan":  { "type": "date" }
+          }
+        },
+        "agent": {
+          "properties": {
+            "present":    { "type": "boolean" },
+            "os_family":  { "type": "keyword" },
+            "kernel":     { "type": "keyword" },
+            "checked_at": { "type": "date" }
+          }
+        },
+        "updates": {
+          "properties": {
+            "status":          { "type": "keyword" },
+            "available_count": { "type": "long" },
+            "security_count":  { "type": "long" },
+            "checked_at":      { "type": "date" },
+            "items": {
+              "properties": {
+                "package":  { "type": "keyword" },
+                "current":  { "type": "keyword" },
+                "candidate": { "type": "keyword" },
+                "security": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,10 @@
 path.data: /usr/share/logstash/data
 path.logs: /usr/share/logstash/logs
 
+# Multi-pipeline mode: 9.x always reads the pipeline registry from
+# config/pipelines.yml (next to this file) - docker-compose.yml mounts the
+# repo's pipelines.yml there, defining filebeat.conf (beats) + inventory.conf
+# (HTTP feeds). There is no pipelines.path setting and env2yaml is gone.
+
 # Monitoring off - single-node dev stack, nothing to report to
 xpack.monitoring.enabled: false
