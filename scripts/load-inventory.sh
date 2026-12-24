@@ -73,10 +73,11 @@ for rule in m.RULES:
     body = dict(rule)
     if rule["name"] in existing:
         rid = existing[rule["name"]]
-        cur = api("GET", f"/api/alerting/rule/{rid}")
-        body["updated_at"] = cur["updated_at"]
-        body.pop("id", None)          # id is fixed by the path
-        api("PATCH", f"/api/alerting/rule/{rid}", body)
+        # Kibana 9.5: PATCH/_update are gone; PUT takes exactly {name, params,
+        # schedule} and preserves everything else (enabled stays as the
+        # operator left it). consumer/rule_type_id are create-only.
+        api("PUT", f"/api/alerting/rule/{rid}",
+            {k: rule[k] for k in ("name", "params", "schedule")})
         print(f"  updated  {rule['name']}")
     else:
         body.pop("id", None)          # API assigns ids on create

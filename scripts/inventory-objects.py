@@ -152,7 +152,7 @@ dash = {
 OBJECTS.append(dash)
 
 
-# ---------- alert rules (POST/PATCH /api/alerting/rule) ----------
+# ---------- alert rules (POST/PUT /api/alerting/rule) ----------
 def es_query_rule(rid, name, query, window, interval, size=500):
     """Build a .es-query rule — the 9.5 search-threshold equivalent.
 
