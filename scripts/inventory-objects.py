@@ -21,8 +21,8 @@ def search_source(query=None, lucene=None):
         ss["filter"] = [{"meta": {"index": DV, "alias": None, "type": "query",
                                   "key": None, "negate": False, "disabled": False,
                                   "value": lucene},
-                         "query": {"query": {"query_string": {
-                             "query": lucene, "analyze_wildcard": True}}}}]
+                         "query": {"query_string": {
+                             "query": lucene, "analyze_wildcard": True}}}]
     if query:
         ss["query"]["query"] = query
     return json.dumps(ss)
