@@ -15,8 +15,12 @@ DV_REF = [{"name": "kibanaSavedObjectMeta.searchSourceJSON.index",
 
 
 def search_source(query=None, lucene=None):
+    # Kibana 9.5 expects the modern Query object {language, query} here.
+    # The legacy {"query": <dsl>} wrapper is stored verbatim as a raw DSL
+    # leaf and lands in bool.must, making every panel query fail with
+    # "[1:36] unknown field [query]".
     ss = {"version": VERSION, "index": DV,
-          "query": {"query": {"match_all": {}}}, "filter": []}
+          "query": {"language": "kuery", "query": ""}, "filter": []}
     if lucene:
         ss["filter"] = [{"meta": {"index": DV, "alias": None, "type": "query",
                                   "key": None, "negate": False, "disabled": False,
@@ -24,7 +28,8 @@ def search_source(query=None, lucene=None):
                          "query": {"query_string": {
                              "query": lucene, "analyze_wildcard": True}}}]
     if query:
-        ss["query"]["query"] = query
+        # raw ES DSL leaf, stored the way Kibana's DSL query language does
+        ss["query"] = {"language": "lucene", "query": query}
     return json.dumps(ss)
 
 
