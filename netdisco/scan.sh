@@ -43,8 +43,9 @@ quick_pass() {
   while read -r subnet; do
     [[ -z "$subnet" ]] && continue
 
+    # arp-scan prints: IP \t MAC \t Vendor  (vendor may be "(Unknown)")
     timeout 240 arp-scan --retry=1 --timeout=400 "$subnet" 2>/dev/null \
-      | awk -F'\t' '$3 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {print $3"\t"$1"\t"$2}' \
+      | awk -F'\t' '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {print $1"\t"$2"\t"$3}' \
       > "$STATE_DIR/arp" || true
     while IFS=$'\t' read -r ip mac vendor; do
       [[ -n "$ip" ]] || continue
@@ -82,7 +83,7 @@ build_quick_doc() {  # ip -> one NDJSON line
     {_id: $id, host: {mac: (if $mac=="" then null else $mac end), ip: [$ip],
                       name: (if $name=="" then null else $name end)},
      device: {manufacturer: (if $vendor=="" then null else $vendor end)},
-     netdisco: {methods: ($methods | split(",")), last_scan: $ts}}
+     netdisco: {methods: ($methods | split(",") | unique), last_scan: $ts}}
     | del(.. | nulls)'
 }
 

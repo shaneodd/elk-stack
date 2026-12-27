@@ -7,8 +7,8 @@ fuses them into a single doc (doc id `mac:<mac>` when known, else `ip:<addr>`).
 Updates are **reported and alarmed in Kibana only** — nothing is auto-applied.
 
 ```
- netdisco (container)      update-checker (per Linux host)
-   arp-scan/nmap/dig         apt/dnf/pacman query
+ netdisco (container)      update-checker (per Linux host / OPNsense router)
+   arp-scan/nmap/dig         apt/dnf query — pkg query (FreeBSD)
           \                        /
            POST NDJSON → Logstash :9601  (pipeline "inventory")
                     painless scripted_upsert merge
@@ -45,6 +45,15 @@ the merge script owns them.
   up to 50 pending packages with security flags where the manager exposes them).
 - Windows hosts: no agent yet (phase 4). They still appear via netdisco and
   land on the **manual review** panel — honest coverage of agentless devices.
+
+### update-checker agent — OPNsense variant (`agents/opnsense-update-checker/`)
+- OPNsense is FreeBSD-based (POSIX sh, BSD `route`/`ifconfig`, `pkg`), so it
+  gets its own script with the **same feed contract** as the Linux agent —
+  doc id `mac:<mac>`, one NDJSON line, `updates.*` fields.
+- Reports outdated `pkg` packages, `pkg audit` hits, and a heuristic
+  base/kernel OS update flag (`opnsense-update -c`).
+- Scheduling must go through the OPNsense GUI (System ‣ Services ‣ Cron);
+  hand-edited `/etc/crontab` entries are rewritten by configd.
 
 ## Document shape (namespaces per feed)
 
