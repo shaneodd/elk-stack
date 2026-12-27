@@ -1,0 +1,9 @@
+# Multi-pipeline registry. Logstash 9.x reads this from config/pipelines.yml
+# (path.settings) only - docker-compose.yml mounts it there; the old
+# PIPELINES_PATH env trick is dead (env2yaml removed from the image).
+# Pipeline files live in the mounted ./pipeline/ directory.
+- pipeline.id: filebeat
+  path.config: "/usr/share/logstash/pipeline/filebeat.conf"
+
+- pipeline.id: inventory
+  path.config: "/usr/share/logstash/pipeline/inventory.conf"

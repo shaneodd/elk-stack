@@ -46,7 +46,16 @@ Host-specific values live in `.env` next to `docker-compose.yml` and are **gitig
 
 ```bash
 # .env — on the ELK host only
+# REQUIRED, created once — stable Kibana encryption key (alerting/rules API
+# returns 500 without it, and rule objects cannot be decrypted after a key
+# change). Generate: head -c 32 /dev/urandom | base64 | tr -dc a-zA-Z0-9 | head -c 44
+KIBANA_ENCRYPTION_KEY=<44-char value>
 KIBANA_PUBLIC_BASE_URL=http://<elk-host>:5601
+# Optional inventory scanner overrides (defaults work; CIDRs are examples from
+# RFC 5737 doc space — put your real subnets here, they stay out of git):
+# NETDISCO_SUBNETS=192.0.2.0/24 198.51.100.0/24
+# NETDISCO_DEEP=true
+# NETDISCO_INTERVAL=900
 ```
 
 Compose interpolates it into Kibana's `server.publicBaseUrl` (`${KIBANA_PUBLIC_BASE_URL:-http://localhost:5601}`), so the committed file works unchanged on a laptop while the real host advertises its LAN URL in generated links. Add future host-specific values the same way: parameterize in `docker-compose.yml`, set the real value in `.env`.

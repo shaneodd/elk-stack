@@ -1,0 +1,13 @@
+[Unit]
+Description=Run update-checker periodically (ELK asset-inventory)
+
+[Timer]
+# Sooner after boot (a fresh agent should check in fast), then every 6h with
+# a random jitter so a fleet of agents does not hit 9601 at the same second.
+OnBootSec=2min
+OnUnitActiveSec=6h
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
