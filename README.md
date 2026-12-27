@@ -28,7 +28,7 @@ Docs: [docs/host-setup.md](docs/host-setup.md) — preparing the Docker host (ro
 ## How It Works
 - **Filebeat** (container) reads the host's `/var/log/*.log` (mounted read-only) and ships events to **Logstash** over the compose network (`logstash:5044`).
 - **Logstash** runs two pipelines (`logstash/config/pipelines.yml`): `logstash/pipeline/filebeat.conf` writes logs to Elasticsearch as `filebeat-YYYY.MM.dd`; `logstash/pipeline/inventory.conf` accepts JSON on port 9601 and merge-upserts each device into `asset-inventory`.
-- **Netdisco** scans the LAN on a loop (arp-scan + nmap + reverse DNS; optional deep scan) and posts device records to port 9601. Linux hosts can run the `agents/update-checker` agent to add pending-package data.
+- **Netdisco** scans the LAN on a loop (arp-scan + nmap + reverse DNS; optional deep scan) and posts device records to port 9601. Linux hosts (`agents/update-checker`) and the OPNsense router (`agents/opnsense-update-checker`) can run the update agent to add pending-package data.
 - **Kibana** connects to Elasticsearch and provides a UI on `http://<elk-host>:5601`.
 - Logstash and Kibana wait for Elasticsearch to report green/yellow health (healthcheck) before starting; Filebeat waits for Logstash.
 
