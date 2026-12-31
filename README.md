@@ -92,7 +92,21 @@ The script also stringifies `visState` — the one legacy payload field Kibana d
 ./scripts/load-inventory.sh
 ```
 
-Idempotent, safe to re-run. Details: [docs/inventory.md](docs/inventory.md).
+Idempotent, safe to re-run. It starts with a contract check
+(`scripts/check-agent-payload.py`): every feed runs in `DRY_RUN` mode and the
+emitted documents, plus the index template, are diffed against the asset spec
+at [schema/asset-document.json](schema/asset-document.json) — nothing loads if
+the contract is broken. Details: [docs/inventory.md](docs/inventory.md).
+
+If the `asset-inventory` index already predates a template change, index
+templates only apply to *new* indices — push the mapping once (data is
+preserved):
+
+```bash
+curl -s -X PUT "localhost:9200/asset-inventory/_mapping" \
+  -H 'Content-Type: application/json' \
+  -d "$(python3 -c 'import json;print(json.dumps(json.load(open("logstash/template/asset-inventory.json"))["template"]["mappings"]))')"
+```
 
 ## Dashboards
 What the two loader scripts put in Kibana (Dashboards app; both scripts are idempotent):

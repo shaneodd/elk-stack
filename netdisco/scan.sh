@@ -10,6 +10,11 @@
 #
 # Each device is POSTed as one NDJSON line to the Logstash inventory endpoint
 # (9601), which merges it into asset-inventory (doc id = mac:<mac> else ip:<addr>).
+#
+# This script is an adapter to schema/asset-document.json — the one place where
+# nmap/arp-scan's private output becomes asset-document field names. The
+# contract is machine-checked: python3 scripts/check-agent-payload.py runs this
+# script with DRY_RUN=1 and diffs the emitted documents against the spec.
 
 set -uo pipefail
 
@@ -18,7 +23,7 @@ DEEP="${NETDISCO_DEEP:-false}"
 DEEP_HOURS="${NETDISCO_DEEP_HOURS:-24}"
 INGEST_URL="${NETDISCO_INGEST_URL:-http://127.0.0.1:9601/}"
 STATE_DIR="${NETDISCO_STATE_DIR:-/var/lib/netdisco}"
-mkdir -p "$STATE_DIR"
+[[ "${DRY_RUN:-0}" == "1" ]] || mkdir -p "$STATE_DIR"   # contract check writes nothing
 
 log() { printf '[netdisco] %s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
@@ -73,15 +78,17 @@ quick_pass() {
 }
 
 build_quick_doc() {  # ip -> one NDJSON line
-  local ip=$1 mac="${IP2MAC[$ip]:-}" vendor="${IP2VENDOR[$ip]:-}" \
+  local ip=$1
+  local mac="${IP2MAC[$ip]:-}" vendor="${IP2VENDOR[$ip]:-}" \
         name="${IP2NAME[$ip]:-}" methods="${METHODS[$ip]:-ping}"
   [[ -n "$methods" ]] || methods=ping
   local id="ip:$ip"; [[ -n "$mac" ]] && id="mac:$mac"
   jq -cn \
     --arg id "$id" --arg mac "$mac" --arg vendor "$vendor" --arg name "$name" \
     --arg ip "$ip" --arg methods "$methods" --arg ts "$(date -u +%FT%T.000Z)" '
-    {_id: $id, host: {mac: (if $mac=="" then null else $mac end), ip: [$ip],
-                      name: (if $name=="" then null else $name end)},
+    {_id: $id, source_feed: "netdisco",
+     host: {mac: (if $mac=="" then null else $mac end), ip: [$ip],
+            name: (if $name=="" then null else $name end)},
      device: {manufacturer: (if $vendor=="" then null else $vendor end)},
      netdisco: {methods: ($methods | split(",") | unique), last_scan: $ts}}
     | del(.. | nulls)'
@@ -111,6 +118,18 @@ category() {  # $1=ports $2=ip $3=vendor -> category or ""
     *espressif*|*tuya*|*xiaomi*|*sonoff*|*broadlink*|*signify*|*ikea*|*shenzhen*) echo iot; return;;
   esac
   echo ""
+}
+
+build_deep_doc() {  # id ports os category -> one NDJSON line
+  local id=$1 ports=$2 os=$3 catv=$4
+  jq -cn --arg id "$id" --arg ports "$ports" --arg os "$os" --arg cat "$catv" \
+         --arg ts "$(date -u +%FT%T.000Z)" '
+    {_id: $id, source_feed: "netdisco",
+     device: {category: (if $cat=="" then null else $cat end),
+              os: (if $os=="" then null else $os end)},
+     netdisco: {open_ports: ($ports | split(" ") | map(select(. != ""))),
+                deep_scan: $ts}}
+    | del(.. | nulls)'
 }
 
 deep_pass() {
@@ -143,14 +162,7 @@ deep_pass() {
     [[ -n "$ip" ]] || continue
     mac="${IP2MAC[$ip]:-}"; id="ip:$ip"; [[ -n "$mac" ]] && id="mac:$mac"
     catv=$(category "$ports" "$ip" "${IP2VENDOR[$ip]:-}")
-    jq -cn --arg id "$id" --arg ports "$ports" --arg os "$os" --arg cat "$catv" \
-           --arg ts "$(date -u +%FT%T.000Z)" '
-      {_id: $id,
-       device: {category: (if $cat=="" then null else $cat end),
-                os: (if $os=="" then null else $os end)},
-       netdisco: {open_ports: ($ports | split(" ") | map(select(. != ""))),
-                  deep_scan: $ts}}
-      | del(.. | nulls)' >> "$STATE_DIR/deep.ndjson"
+    build_deep_doc "$id" "$ports" "$os" "$catv" >> "$STATE_DIR/deep.ndjson"
   done < "$STATE_DIR/deep"
   post "$STATE_DIR/deep.ndjson" "deep pass"
   date +%s > "$STATE_DIR/last_deep"
@@ -161,6 +173,20 @@ deep_due() {
   local last; last=$(cat "$STATE_DIR/last_deep" 2>/dev/null || echo 0)
   (( $(date +%s) - last >= DEEP_HOURS * 3600 ))
 }
+
+# ---------- contract check ----------
+# DRY_RUN=1: print one quick and one deep document from canned values — no
+# discovery, no POST. The real builders produce them, so this is exactly what
+# python3 scripts/check-agent-payload.py validates against the asset spec.
+if [[ "${DRY_RUN:-0}" == "1" ]]; then
+  IP2MAC=([192.0.2.10]="aa:bb:cc:dd:ee:ff")
+  IP2VENDOR=([192.0.2.10]="Example Vendor")
+  IP2NAME=([192.0.2.10]="dry.example")
+  METHODS=([192.0.2.10]="arp,ping")
+  build_quick_doc 192.0.2.10
+  build_deep_doc "mac:aa:bb:cc:dd:ee:ff" " tcp/22 ssh OpenSSH 9.6p1  tcp/443 https" "Linux 5.15" "router"
+  exit 0
+fi
 
 # ---------- main loop ----------
 log "start: subnets=[$(subnets | tr '\n' ' ')] interval=${INTERVAL}s deep=${DEEP}"
