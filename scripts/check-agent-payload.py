@@ -26,6 +26,7 @@ stack. Requires python3 (host side — the containers do not have it).
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -33,8 +34,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC_PATH = os.path.join(ROOT, "schema", "asset-document.json")
 TEMPLATE_PATH = os.path.join(ROOT, "logstash", "template", "asset-inventory.json")
 
+
+def _netdisco_argv():
+    # scan.sh needs jq; on hosts without it (servers run the stack, not dev
+    # tooling) drive the netdisco container - the image where the feed really
+    # lives, so the check covers what is deployed.
+    if shutil.which("jq"):
+        return ["bash", os.path.join(ROOT, "netdisco", "scan.sh")]
+    return ["docker", "exec", "-e", "DRY_RUN=1",
+            os.environ.get("NETDISCO_CONTAINER", "netdisco01"),
+            "bash", "/usr/local/bin/scan.sh"]
+
+
 FEEDS = {                      # owner name in the spec -> (argv emitting DRY docs)
-    "netdisco": ["bash", os.path.join(ROOT, "netdisco", "scan.sh")],
+    "netdisco": _netdisco_argv(),
     "linux-agent": ["bash", os.path.join(ROOT, "agents", "update-checker", "update-checker.sh")],
     "opnsense-update-checker": ["sh", os.path.join(ROOT, "agents", "opnsense-update-checker",
                                "update-checker.sh")],
@@ -147,10 +160,11 @@ def check_feed(feed, argv, spec):
            "DRY_RUN": "1"}
     proc = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=120)
     if proc.returncode != 0:
-        return [f"{feed}: exited {proc.returncode} under DRY_RUN=1: {proc.stderr.strip()[:200]}"]
+        return ([f"{feed}: exited {proc.returncode} under DRY_RUN=1: {proc.stderr.strip()[:200]}"],
+                0)
     lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
     if not lines:
-        return [f"{feed}: DRY_RUN=1 printed no document"]
+        return ([f"{feed}: DRY_RUN=1 printed no document"], 0)
 
     errors, emitted = [], set()
     docs = []
