@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # One-time (idempotent) load of the network-inventory Kibana/ES assets:
+#   0. contract check (feeds + template vs schema/asset-document.json)
 #   1. asset-inventory index template      (ES composable template)
 #   2. asset-inventory data view           (time field = last_seen)
 #   3. inventory dashboard + panels        (saved-objects import)
@@ -17,6 +18,9 @@ ES="${ES:-http://localhost:9200}"
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+
+echo "0/5 Contract check (feeds and template vs schema/asset-document.json)..."
+python3 "$DIR/scripts/check-agent-payload.py"
 
 echo "Waiting for Kibana at $KIBANA ..."
 for _ in $(seq 1 60); do

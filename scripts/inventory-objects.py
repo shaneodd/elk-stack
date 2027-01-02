@@ -34,11 +34,14 @@ def search_source(query=None, lucene=None):
 
 
 def terms(field, agg_id, size=50, label=None, order_by="1"):
-    return {"id": str(agg_id), "enabled": True, "type": "terms", "schema": "bucket",
-            "params": {"field": field, "size": size, "order": "desc",
-                       "orderBy": order_by, "otherBucket": False,
-                       "otherBucketLabel": "Other", "missingBucket": True,
-                       "missingBucketLabel": "(none)"}}
+    a = {"id": str(agg_id), "enabled": True, "type": "terms", "schema": "bucket",
+         "params": {"field": field, "size": size, "order": "desc",
+                    "orderBy": order_by, "otherBucket": False,
+                    "otherBucketLabel": "Other", "missingBucket": True,
+                    "missingBucketLabel": "(none)"}}
+    if label:
+        a["params"]["customLabel"] = label
+    return a
 
 
 def metric(agg_id, typ, field=None, label=None):
@@ -111,15 +114,18 @@ OBJECTS = [
     table_vis("inv-needs-updates", "Inventory — needs updates",
               [metric(1, "max", "updates.available_count", "Updates"),
                metric(2, "max", "updates.security_count", "Security"),
-               terms("host.name", 3, order_by="1", label="Device")],
+               terms("host.name", 3, order_by="1", label="Device"),
+               terms("host.ip", 4, order_by="_count", label="IP")],
               lucene="updates.available_count > 0"),
     table_vis("inv-manual-review", "Inventory — manual review (no agent)",
               [metric(1, "count", label="Devices"),
-               terms("host.name", 2, label="Device")],
+               terms("host.name", 2, label="Device"),
+               terms("host.ip", 3, order_by="_count", label="IP")],
               lucene="NOT agent.present:true AND netdisco.methods:*"),
     table_vis("inv-new-devices", "Inventory — new devices (24h)",
               [metric(1, "count", label="Devices"),
-               terms("host.name", 2, label="Device")],
+               terms("host.name", 2, label="Device"),
+               terms("host.ip", 3, order_by="_count", label="IP")],
               lucene="first_seen:[now-24h TO *]"),
 ]
 

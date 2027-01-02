@@ -9,10 +9,12 @@
     },
     "mappings": {
       "_meta": {
-        "description": "Current-state network inventory: one doc per device, merged by the Logstash inventory pipeline (see docs/inventory.md). first_seen/last_seen are stamped by the merge script."
+        "description": "Current-state network inventory: one doc per device, merged by the Logstash inventory pipeline. Field contract lives in schema/asset-document.json (the spec); scripts/check-agent-payload.py verifies this template against it. first_seen/last_seen are stamped by the merge script."
       },
+      "dynamic": false,
       "properties": {
         "@timestamp": { "type": "date" },
+        "source_feed": { "type": "keyword" },
         "first_seen": { "type": "date" },
         "last_seen":  { "type": "date" },
         "host": {
@@ -37,7 +39,8 @@
             "category":     { "type": "keyword" },
             "manufacturer": { "type": "keyword" },
             "os":           { "type": "keyword" },
-            "firmware":     { "type": "keyword" }
+            "firmware":     { "type": "keyword" },
+            "role":         { "type": "keyword" }
           }
         },
         "netdisco": {
@@ -51,6 +54,8 @@
         "agent": {
           "properties": {
             "present":    { "type": "boolean" },
+            "type":       { "type": "keyword" },
+            "version":    { "type": "keyword" },
             "os_family":  { "type": "keyword" },
             "kernel":     { "type": "keyword" },
             "checked_at": { "type": "date" }
@@ -58,10 +63,13 @@
         },
         "updates": {
           "properties": {
-            "status":          { "type": "keyword" },
-            "available_count": { "type": "long" },
-            "security_count":  { "type": "long" },
-            "checked_at":      { "type": "date" },
+            "status":              { "type": "keyword" },
+            "available_count":     { "type": "long" },
+            "security_count":      { "type": "long" },
+            "checked_at":          { "type": "date" },
+            "packages_total":      { "type": "long" },
+            "os_update_available": { "type": "boolean" },
+            "package_manager":     { "type": "keyword" },
             "items": {
               "properties": {
                 "package":  { "type": "keyword" },

@@ -17,12 +17,16 @@ Updates are **reported and alarmed in Kibana only** — nothing is auto-applied.
                 Kibana data view + dashboard + rules
 ```
 
-Feed contract: POST NDJSON (one device per line) with
-**`Content-Type: text/plain`** and a top-level `"_id"` per device. Sending
-`application/json` makes the Logstash http input ignore the `json_lines`
-codec and swallow the whole body as one document — every line after the
-first is silently dropped. Feeds must not send `first_seen`/`last_seen`;
-the merge script owns them.
+Feed contract: the field contract lives in
+[schema/asset-document.json](../schema/asset-document.json) — `scripts/check-agent-payload.py`
+runs each feed with `DRY_RUN=1` and diffs the printed documents, plus the
+index template, against that spec; `scripts/load-inventory.sh` runs the check
+first and loads nothing if it fails. On the wire: POST NDJSON (one device per
+line) with **`Content-Type: text/plain`** and a top-level `"_id"` per device.
+Sending `application/json` makes the Logstash http input ignore the
+`json_lines` codec and swallow the whole body as one document — every line
+after the first is silently dropped. Feeds must not send
+`first_seen`/`last_seen`; the merge script owns them.
 
 ## Feeds
 
@@ -57,14 +61,19 @@ the merge script owns them.
 
 ## Document shape (namespaces per feed)
 
-| Field                     | Owner        | Meaning                              |
-|---------------------------|--------------|--------------------------------------|
-| `first_seen` / `last_seen`| merge script | first ever / most recent write       |
-| `host.{name,mac,ip,os}`   | both         | identity; last writer wins on shared |
-| `device.{category,manufacturer,os}` | netdisco | inferred type/vendor         |
-| `netdisco.*`              | netdisco     | scan methods, open ports, scan times |
-| `agent.*`                 | agent        | presence, OS family, check time      |
-| `updates.*`               | agent        | status `current`/`pending`, counts, items[] |
+`schema/asset-document.json` is the authoritative contract — every field's
+name, type, owner, requiredness and allowed values. Summary (the spec
+decides):
+
+| Field                     | Owner              | Meaning                              |
+|---------------------------|--------------------|--------------------------------------|
+| `first_seen` / `last_seen`| merge script       | first ever / most recent write       |
+| `host.{name,mac,ip,os}`   | any feed           | identity; last writer wins on shared |
+| `device.category`         | netdisco, OPNsense | inferred device type                 |
+| `device.role`             | OPNsense agent     | `gateway`                            |
+| `device.{manufacturer,os,firmware}` and `netdisco.*` | netdisco | scan findings        |
+| `agent.*`                 | agents             | presence, type/version, OS family, check time |
+| `updates.*`               | agents             | status `current`/`pending`, counts, `items[]` |
 
 Merge semantics (painless, `scripted_upsert`): one-level map merge per
 namespace, scalars replace, `first_seen` set only on create, `last_seen` on
@@ -100,6 +109,8 @@ manual-review panel rather than guessed at.
 ## Verifying
 
 ```bash
+# contract check — feeds run in DRY_RUN mode, no network, safe any time
+python3 scripts/check-agent-payload.py
 # feed endpoint reachable from the LAN
 curl -s -H 'Content-Type: text/plain' http://<elk-host>:9601/ -d '{"_id":"ip:192.0.2.99","host":{"name":"smoke-test"}}'
 # doc merged?

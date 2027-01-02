@@ -4,12 +4,20 @@
 # never installs anything. No dependencies beyond bash + curl + the distro's
 # package manager; JSON is built without jq.
 #
+# This script is an adapter to schema/asset-document.json — the one place where
+# this host's private facts become asset-document field names. The contract is
+# machine-checked: python3 scripts/check-agent-payload.py runs this script with
+# DRY_RUN=1 and diffs the emitted document against the spec.
+#
 # Install (as root):  ./install.sh http://<elk-host>:9601/
 # Manual test:       UPDATE_CHECKER_URL=http://<elk-host>:9601/ ./update-checker.sh
+# Contract check:    DRY_RUN=1 ./update-checker.sh   # print doc, no pkg query, no POST
 
 set -uo pipefail
 
 INGEST_URL="${UPDATE_CHECKER_URL:-http://localhost:9601/}"
+DRY_RUN="${DRY_RUN:-0}"
+AGENT_VERSION="1.0.0"
 NOW=$(date -u +%FT%T.000Z)
 
 # ---------- identity ----------
@@ -82,7 +90,11 @@ list_updates() {
 esc() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 
 TSV=$(mktemp); trap 'rm -f "$TSV"' EXIT
-list_updates > "$TSV" 2>/dev/null || true
+if [[ "$DRY_RUN" == "1" ]]; then
+  : > "$TSV"                       # contract check: skip the package query entirely
+else
+  list_updates > "$TSV" 2>/dev/null || true
+fi
 
 COUNT=$(grep -c . "$TSV" || true)
 SECCOUNT=$(awk -F'\t' '$4=="true"' "$TSV" | grep -c . || true)
@@ -97,13 +109,21 @@ IP_JSON="[]"; [[ -n "${SRC_IP:-}" ]] && IP_JSON="[\"$SRC_IP\"]"
 MAC_JSON=null;   [[ -n "$MAC" ]]     && MAC_JSON="\"$MAC\""
 
 DOC=$(cat <<EOF
-{"_id":"$(esc "$DOC_ID")",
+{"_id":"$(esc "$DOC_ID")","source_feed":"linux-agent",
  "host":{"name":"$(esc "$HOST_NAME")","hostname":"$(esc "$HOST_NAME")","mac":$MAC_JSON,"ip":$IP_JSON,
          "os":{"platform":"$(esc "$OS_PLATFORM")","family":"$(esc "$OS_FAMILY")","version":"$(esc "$OS_VERSION")","kernel":"$(esc "$KERNEL")"}},
- "agent":{"present":true,"os_family":"$(esc "$OS_FAMILY")","kernel":"$(esc "$KERNEL")","checked_at":"$NOW"},
+ "agent":{"present":true,"type":"update-checker","version":"$AGENT_VERSION","os_family":"$(esc "$OS_FAMILY")","kernel":"$(esc "$KERNEL")","checked_at":"$NOW"},
  "updates":{"status":"$STATUS","available_count":$COUNT,"security_count":$SECCOUNT,"checked_at":"$NOW","items":[$ITEMS]}}
 EOF
 )
+# NDJSON: exactly one line per document — strip the heredoc's layout newlines
+# (they are outside any string, so deleting them is safe).
+DOC=$(printf '%s' "$DOC" | tr -d '\n')
+
+if [[ "$DRY_RUN" == "1" ]]; then
+  printf '%s\n' "$DOC"
+  exit 0
+fi
 
 if printf '%s\n' "$DOC" | curl -fsS -m 30 --retry 3 --retry-delay 10 -X POST \
      -H 'Content-Type: text/plain' --data-binary @- "$INGEST_URL" >/dev/null; then
