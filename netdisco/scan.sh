@@ -197,6 +197,9 @@ while :; do
   while read -r ip; do
     [[ -n "$ip" ]] || continue
     build_quick_doc "$ip" >> "$STATE_DIR/quick.ndjson"
+    # One line per responding device so `docker logs netdisco01` is a readable
+    # report: which IP came back, its reverse-DNS name, MAC, and how we saw it.
+    log "up: ip=${ip} name=${IP2NAME[$ip]:--} mac=${IP2MAC[$ip]:--} via=${METHODS[$ip]:-ping}"
   done < <(grep . "$STATE_DIR/hosts" || true)
   post "$STATE_DIR/quick.ndjson" "quick pass"
   if deep_due; then deep_pass; fi
